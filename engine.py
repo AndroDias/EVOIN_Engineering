@@ -1,0 +1,22 @@
+import math
+MODELS=(196,236,276,316,356,396)
+def calculate(model,L,g,q,K=1500,p=200,be=500,kmod=.8,psi=.3,kw=.6,kp=.8,kc=1.6,li=300,lf=250,rj=0,rn=0):
+    assert model in MODELS and L>0 and K>0 and p>0 and 0<be<=500 and min(g,q,kw,kp,kc,rj,rn)>=0 and kmod>0 and 0<=psi<=1
+    L*=1000; h=model-36; b=80 if model==196 else 100; A=be*18; a=(h+18)/2; I=b*h**3/12; Ip=be*18**3/12; E=11500
+    vw=b*h/500/1000; vi=h/1000-vw; mass=500*vw+21.6+50*vi; G=g+mass*9.81/1000
+    w=(G+q)/2; wqp=(G+psi*q)/2; wd=(1.35*G+1.5*q)/2; M=wd*L**2/8; V=wd*L/2; C=5*L**4/384
+    def rig(ew,ea,em,k):
+        ga=1/(1+math.pi**2*ea*A*p/(k*L**2)); return ga,ew*I+2*(em*Ip+ga*ea*A*a*a)
+    gs,es=rig(E,7886,8615,K); gu,eu=rig(E,7886,8615,K*2/3); gf,ef=rig(E/(1+kw),7886/(1+kp),8615/(1+kp),K/(1+kc)); base=E*I
+    N=gu*7886*A*a*M/eu; flow=gu*7886*A*a*V/eu; n=N/500; nail=flow*p/1000
+    def result(ei,eu,ef,advanced):
+        d=C*w/ei; final=d+C*wqp*(1/ef-1/ei); stress=E*M*h/2/eu; freq=math.pi/2*math.sqrt(ei/1e6/((mass+g*1000/9.81)/2))/(L/1000)**2
+        checks={'Flexão GL24h':stress/(24*kmod/1.25),'Deformação instantânea':d/(L/li),'Deformação final':final/(L/lf)}
+        if not advanced: checks['Corte (estimativa)']=1.5*V/(b*h)/(3.5*kmod/1.25)
+        else:
+            ax=N/A; bend=8615*M*18/2/eu
+            checks.update({'Tração + flexão (indicativo)':(ax/11.8+bend/21.5)*1.3/kmod,'Compressão + flexão (indicativo)':(ax/19.7+bend/21.5)*1.3/kmod})
+            if rj: checks['Junta']=n/rj
+            if rn: checks['Prego']=nail/rn
+        return dict(EI=ei/1e9,d=d,final=final,stress=stress,freq=freq,checks=checks,util=max(checks.values()))
+    return dict(A=result(base,base,base/(1+kw),False),B=result(es,eu,ef,True),mass=mass,M=M/1e6,V=V/1000,gs=gs,gu=gu,n=n,flow=flow,nail=nail,carbon=(500*vw+21.6)*44/24+73*vi,U=(1-b/500)/(.17+.036/.13+h/1000/.036)+(b/500)/(.17+.036/.13+h/1000/.13))
