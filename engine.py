@@ -50,16 +50,16 @@ def vibration(ei, span, support, mass_area, width=.5, force=1., fmin=8., dmax=1.
     return dict(freq=f,point_deflection=d,compliance=d/force,frequency_ratio=fmin/f,compliance_ratio=d/force/dmax,longitudinal=ei/width,transverse=transverse,screening_ok=f>=fmin and d/force<=dmax,position=['Meio vão','Meio vão','Extremidade livre'][j])
 
 
-def optimize(span, g, q, *, support=SUPPORTS[0], include_vibration=True, fmin=8., dmax=1.5, force=1., mass_fraction=0., transverse=0., **kwargs):
+def optimize(span, g, q, *, support=SUPPORTS[0], include_vibration=False, fmin=8., dmax=1.5, force=1., mass_fraction=0., transverse=0., **kwargs):
     """Enumerate catalogue; never imply structural approval."""
     rows=[]
     for m in MODELS:
         x=calculate(m,span,g,q,support=support,**kwargs)
         for key in ('A','B'):
             z=x[key]; checks=dict(z['checks'])
-            v=vibration(z['EI'],span,support,x['mass']+(g+mass_fraction*q)*1000/9.81,width=x['spacing']/1000,force=force,fmin=fmin,dmax=dmax,transverse=transverse)
+            v=vibration(z['EI'],span,support,x['mass']+(g+mass_fraction*q)*1000/9.81,width=x['spacing']/1000,force=force,fmin=fmin,dmax=dmax,transverse=transverse) if include_vibration else None
             if include_vibration: checks.update({'Frequência':v['frequency_ratio'],'Flexibilidade':v['compliance_ratio']})
-            pending=['Estabilidade e restantes ligações','Validação normativa']
+            pending=['Verificações locais do contraplacado fora do âmbito','Estabilidade e restantes ligações','Validação normativa']
             if include_vibration: pending.append('Conforto vibratório completo')
             if key=='B':
                 pending.append('Corte da secção composta')
@@ -68,5 +68,6 @@ def optimize(span, g, q, *, support=SUPPORTS[0], include_vibration=True, fmin=8.
                 if support==SUPPORTS[1]: pending.append('Método γ bi-encastrado')
             if support!=SUPPORTS[0]: pending.append('Ligações de encastramento')
             governing=max(checks,key=checks.get)
-            rows.append(dict(model=m,key=key,util=checks[governing],governing=governing,eligible=checks[governing]<=1,pending=pending,mass=x['mass'],frequency=v['freq'],compliance=v['compliance']))
+            rows.append(dict(model=m,key=key,util=checks[governing],governing=governing,eligible=checks[governing]<=1,pending=pending,mass=x['mass'],frequency=v['freq'] if v else None,compliance=v['compliance'] if v else None))
     return rows
+

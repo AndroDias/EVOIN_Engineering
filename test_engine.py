@@ -70,6 +70,13 @@ class TestSpacing(unittest.TestCase):
         x=calculate(276,5,.5,2,s=600)
         v=vibration(x['A']['EI'],5,SUPPORTS[0],x['mass']+.5*1000/9.81,width=.6)
         self.assertAlmostEqual(v['freq'],x['A']['freq']); self.assertAlmostEqual(v['longitudinal'],x['A']['EI']/.6)
-        row=next(r for r in optimize(5,.5,2,s=600) if r['model']==276 and r['key']=='A')
+        row=next(r for r in optimize(5,.5,2,s=600,include_vibration=True) if r['model']==276 and r['key']=='A')
         self.assertAlmostEqual(row['frequency'],v['freq'])
+class TestScope(unittest.TestCase):
+    def test_scope(self):
+        from engine import optimize
+        for row in optimize(5,.5,2):
+            self.assertIsNone(row['frequency'])
+            self.assertNotIn('local',row['governing'].lower())
+            self.assertIn('Verificações locais do contraplacado fora do âmbito',row['pending'])
 if __name__=='__main__': unittest.main()
