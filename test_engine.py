@@ -11,3 +11,15 @@ class TestEngine(unittest.TestCase):
     def test_weak_connection(self):
         self.assertLess(calculate(276,5,.5,2,K=.001)['n'],.001)
 if __name__=='__main__': unittest.main()
+
+class TestSupports(unittest.TestCase):
+    def test_supports(self):
+        from engine import SUPPORTS
+        a,b,c=[calculate(276,5,.5,2,support=s) for s in SUPPORTS]
+        self.assertAlmostEqual(b['M']/a['M'],2/3)
+        self.assertAlmostEqual(c['M']/a['M'],4)
+        self.assertAlmostEqual(b['A']['d']/a['A']['d'],.2)
+        self.assertAlmostEqual(c['A']['d']/a['A']['d'],9.6)
+        self.assertAlmostEqual(c['V']/a['V'],2)
+        self.assertAlmostEqual(b['axial_diagram'][50],b['n']/2)
+        self.assertAlmostEqual(c['axial_diagram'][0],-c['n'])
