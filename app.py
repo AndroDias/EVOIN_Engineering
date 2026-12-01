@@ -21,7 +21,7 @@ if not st.session_state.get('authenticated'):
         else: st.error('Código incorreto')
     st.stop()
 st.title('EVOIN — Dimensionamento estrutural')
-st.caption('INWOOD · V1.9 · Uso interno · Pré-dimensionamento não validado')
+st.caption('INWOOD · V2.0 · Uso interno · Pré-dimensionamento não validado')
 if st.button('Terminar sessão'): st.session_state.authenticated=False; st.rerun()
 st.warning('Carga uniforme; apoios idealizados. Verificações parciais; não constitui aprovação estrutural.')
 st.subheader('01 — Configuração e ações')
@@ -123,6 +123,9 @@ for tab,key,title,color in [(tabs[0],'A','Sem continuidade axial entre placas','
     with tab:
         st.markdown(f'<div style="background:{color};color:white;padding:16px;border-radius:12px;font-weight:700">MODELO {key} — {title}</div>',unsafe_allow_html=True)
         z=x[key]
+        st.metric('Utilização máxima dos critérios calculados',f'{z["util"]:.1%}')
+        if z['util']>1: st.error('Pelo menos um limite calculado foi excedido.')
+        else: st.info('Critérios calculados dentro dos limites; validação estrutural global pendente.')
         plates=''.join(f'<rect x="{i}" y="20" width="{98 if key=="A" else 100}" height="10" fill="#d9bc95"/><rect x="{i}" y="85" width="{98 if key=="A" else 100}" height="10" fill="#d9bc95"/>' for i in (10,110,210))
         st.markdown(f'<svg viewBox="0 0 320 110" style="width:100%;max-width:520px;display:block;margin:auto"><rect x="10" y="30" width="300" height="55" fill="#b58c5e"/>{plates}<text x="160" y="62" text-anchor="middle" fill="#fff" font-size="12">GL24h</text></svg>',unsafe_allow_html=True)
         st.caption('Colaboração longitudinal desprezada' if key=='A' else 'Interação parcial pelo método γ; continuidade axial assumida')
@@ -183,7 +186,7 @@ st.caption('Momento sagente positivo; flecha positiva para baixo. Fluxo na inter
 from report import grafico_secao
 st.write('Tensões normais na secção crítica — ELU inicial (MPa)')
 st.image(grafico_secao(dg['secao']),use_container_width=True)
-st.caption('Tração positiva; eixo vertical orientado para baixo. Tensões iniciais, não a envolvente de fluência.')
+st.caption('Tração positiva; cota vertical positiva para cima. Tensões iniciais, não a envolvente de fluência.')
 st.header('04 — Térmica e carbono'); st.write(f'U estimado: {x["U"]:.3f} W/(m²·K) | CO₂ armazenado estimado: {x["carbon"]:.2f} kg/m²')
 st.download_button('Exportar resultados (JSON)',__import__('json').dumps({'painel':model,'vao':L,'afastamento_mm':s,'largura_efetiva_mm':be,'apoio':support,'G_adicional':g,'Q':q,'coeficientes':c,'classe_servico':classe,'duracao':duracao,'resultados':x,'inclui_vibracoes':include_vib,'estado':'preliminar'},indent=2),'evoin_resultados.json','application/json')
 
@@ -193,4 +196,5 @@ c1,c2=st.columns(2)
 obra=c1.text_input('Obra'); cliente=c2.text_input('Cliente'); projetista=c1.text_input('Projetista'); referencia=c2.text_input('Referência')
 inputs={'Painel EVOIN (mm)':model,'Vão (m)':L,'Apoio':support,'Secção GL24h (mm)':f'{b} × {h}','Afastamento (mm)':s,'Largura efetiva (mm)':be,'G adicional (kN/m²)':g,'Q (kN/m²)':q,'Kser (N/mm)':K,'Passo dos pregos (mm)':p,'kmod':km,'Categoria':categoria,'ψ₀':psi0,'ψ₁':psi1,'ψ₂':psi,'γG':gamma_g,'γQ':gamma_q,'Classe de serviço':classe,'Classe técnica do contraplacado':f'EN 636-{tipo_placa}S','Duração da ação':duracao,'ksys':ksys,'γM madeira':c['gamma_gl'],'γM contraplacado':c['gamma_pw'],'γR pregos':c['gamma_r'],'kdef madeira':kw,'kdef placa':kp,'Fluência ligação':kc,'Limite instantâneo L/':li,'Limite final L/':lf,'Resistência junta (kN/m)':rj or 'Desconhecida','Resistência prego (kN)':rn or 'Desconhecida','Vibrações': 'Ativadas' if include_vib else 'Não solicitadas'}
 if include_vib: inputs.update({'Frequência mínima (Hz)':vf,'Flexibilidade máxima (mm/kN)':vd,'Carga pontual (kN)':vp,'Fração dinâmica Q':vm,'Rigidez transversal informativa':vt})
-st.download_button('Descarregar memória de cálculo (PDF)',make_pdf(inputs,x,{'Obra':obra,'Cliente':cliente,'Projetista':projetista,'Referência':referencia},logo),'EVOIN_memoria_calculo.pdf','application/pdf')
+if st.button('Preparar memória de cálculo'):
+    st.download_button('Descarregar memória de cálculo (PDF)',make_pdf(inputs,x,{'Obra':obra,'Cliente':cliente,'Projetista':projetista,'Referência':referencia},logo),'EVOIN_memoria_calculo.pdf','application/pdf')

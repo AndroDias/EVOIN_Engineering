@@ -85,3 +85,23 @@ def test_combinacoes():
     assert c['ELS quase permanente']==2.9
     x=calculate(276,5,.5,2,gamma_g=1.2,gamma_q=1.4)
     assert abs(x['M']-x['combinacoes']['ELU fundamental (6.10)']*.5*25/8)<1e-9
+
+
+def test_independent_reference():
+    # Independent hand calculation: 100 x 240 mm, 5 m, 500 mm spacing.
+    x=calculate(276,5,.5,2)
+    assert abs(x['mass']-55.2)<1e-9
+    assert abs(x['M']-((1.35*(.5+55.2*9.81/1000)+1.5*2)*.5*25/8))<1e-8
+    assert abs(x['V']-(1.35*(.5+55.2*9.81/1000)+1.5*2)*.5*5/2)<1e-8
+    assert abs(x['A']['d']-(5*(.5+55.2*9.81/1000+2)*.5*5000**4/(384*11500*(100*240**3/12))))<1e-8
+
+
+def test_stress_signs():
+    from engine import SUPPORTS
+    for support in SUPPORTS:
+        z=calculate(276,5,.5,2,support=support)['diagramas']['secao']
+        sign=1 if support==SUPPORTS[0] else -1
+        assert sign*z['madeira_A'][0]>0
+        assert sign*z['madeira_B'][1]<0
+        assert sign*z['placa_inf'][0]>0
+        assert sign*z['placa_sup'][1]<0

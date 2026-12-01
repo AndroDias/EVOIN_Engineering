@@ -88,7 +88,7 @@ def diagramas(L,j,wd,w,wqp,ea,eb,efa,efb,axial,s,h,be,gu,eu,gfu,efu,kw,kp,frac):
         for k,val in zip(out,(L*t,m/1e6,v/1000,shape*w/ea,shape*w/eb,shape*(w/ea+wqp*(1/efa-1/ea)),shape*(w/eb+wqp*(1/efb-1/eb)),axial*v,axial*m/s)): out[k].append(val)
     # Tensões na secção de máximo momento absoluto, estado inicial ELU.
     m=wd*l*l*[1/8,-1/12,-1/2][j]; a=(h+18)/2
-    out['secao']={'z_madeira':[-h/2,h/2],'madeira_A':[11500*m*z/ea for z in (-h/2,h/2)],'madeira_B':[11500*m*z/eu for z in (-h/2,h/2)],'z_placa_inf':[-h/2-18,-h/2],'z_placa_sup':[h/2,h/2+18]}
+    out['secao']={'z_madeira':[-h/2,h/2],'madeira_A':[-11500*m*z/ea for z in (-h/2,h/2)],'madeira_B':[-11500*m*z/eu for z in (-h/2,h/2)],'z_placa_inf':[-h/2-18,-h/2],'z_placa_sup':[h/2,h/2+18]}
     for nome,centro in [('inf',-a),('sup',a)]:
-        out['secao']['placa_'+nome]=[m/eu*(gu*7886*centro+8615*(z-centro)) for z in out['secao']['z_placa_'+nome]]
+        out['secao']['placa_'+nome]=[-m/eu*(gu*7886*centro+8615*(z-centro)) for z in out['secao']['z_placa_'+nome]]
     return out
