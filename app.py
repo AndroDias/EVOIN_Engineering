@@ -2,7 +2,7 @@ import streamlit as st
 import hmac
 from pathlib import Path
 import pandas as pd
-from engine import calculate, MODELS, SUPPORTS, nail_properties, vibration, optimize
+from engine import calculate, MODELS, SUPPORTS, nail_properties, vibration
 st.set_page_config(page_title='EVOIN Engineering',layout='wide')
 st.markdown("""<style>
 .block-container {max-width: 1100px; padding-top: 2rem;}
@@ -21,7 +21,7 @@ if not st.session_state.get('authenticated'):
         else: st.error('Código incorreto')
     st.stop()
 st.title('EVOIN Designer Engineering')
-st.caption('INWOOD · V1.4 · Uso interno · Pré-dimensionamento não validado')
+st.caption('INWOOD · V1.5 · Uso interno · Pré-dimensionamento não validado')
 if st.button('Terminar sessão'): st.session_state.authenticated=False; st.rerun()
 st.warning('Carga uniforme; apoios idealizados. Verificações parciais; não constitui aprovação estrutural.')
 st.subheader('01 — Configuração e ações')
@@ -155,25 +155,13 @@ with tabs[2]:
         st.write(label)
         st.bar_chart(pd.DataFrame({'Modelo A':[x['A'][field]],'Modelo B':[x['B'][field]]}),horizontal=True)
     if include_vib: st.dataframe([{'Modelo':key,'Frequência dinâmica (Hz)':round(x[key]['vibration']['freq'],2),'Flexibilidade (mm/kN)':round(x[key]['vibration']['compliance'],3)} for key in ('A','B')],hide_index=True)
-st.header('03 — Otimização automática do catálogo')
-st.caption('Objetivo: menor espessura que satisfaça todas as verificações calculadas. Capacidades desconhecidas não são consideradas satisfeitas. Nenhuma seleção constitui aprovação estrutural.')
-rows=optimize(L,g,q,support=support,s=s,include_vibration=include_vib,fmin=vf,dmax=vd,force=vp,mass_fraction=vm,transverse=vt,K=K,p=p,be=be,kmod=km,psi=psi,kw=kw,kp=kp,kc=kc,li=li,lf=lf,rj=rj,rn=rn)
-for key in ('A','B'):
-    with st.container(border=True):
-        st.subheader(f'Modelo {key} — Seleção preliminar')
-        subset=[r for r in rows if r['key']==key]
-        best=next((r for r in subset if r['eligible']),None)
-        if best:
-            st.metric('Menor espessura candidata',f'EVOIN {best["model"]}')
-            st.write(f'Critério condicionante: {best["governing"]} · {best["util"]:.1%}')
-            st.warning('Verificações pendentes: '+ '; '.join(best['pending']))
-        else: st.error('Nenhum painel satisfaz todos os critérios calculados.')
-        st.dataframe([{'EVOIN':r['model'],'Utilização':f'{r["util"]:.1%}','Condicionante':r['governing'],'Resultado':'Candidato preliminar' if r['eligible'] else 'Excede limite'} for r in subset],hide_index=True)
-        st.bar_chart(pd.DataFrame({'Painel':[str(r['model']) for r in subset],'Utilização (%)':[100*r['util'] for r in subset]}),x='Painel',y='Utilização (%)')
-a=next((r for r in rows if r['key']=='A' and r['eligible']),None)
-best_b=next((r for r in rows if r['key']=='B' and r['eligible']),None)
-if a and best_b:
-    st.metric('Diferença de espessura A − B (mm)',a['model']-best_b['model'])
-    st.metric('Diferença de massa A − B (kg/m²)',f'{a["mass"]-best_b["mass"]:.2f}')
-st.header('Térmica e carbono'); st.write(f'U estimado: {x["U"]:.3f} W/(m²·K) | CO₂ armazenado estimado: {x["carbon"]:.2f} kg/m²')
-st.download_button('Exportar resultados (JSON)',__import__('json').dumps({'painel':model,'vao':L,'afastamento_mm':s,'largura_efetiva_mm':be,'apoio':support,'G_adicional':g,'Q':q,'resultados':x,'otimizacao':rows,'inclui_vibracoes':include_vib,'estado':'preliminar'},indent=2),'evoin_resultados.json','application/json')
+st.header('03 — Térmica e carbono'); st.write(f'U estimado: {x["U"]:.3f} W/(m²·K) | CO₂ armazenado estimado: {x["carbon"]:.2f} kg/m²')
+st.download_button('Exportar resultados (JSON)',__import__('json').dumps({'painel':model,'vao':L,'afastamento_mm':s,'largura_efetiva_mm':be,'apoio':support,'G_adicional':g,'Q':q,'resultados':x,'inclui_vibracoes':include_vib,'estado':'preliminar'},indent=2),'evoin_resultados.json','application/json')
+
+from report import make_pdf
+st.header('04 — Memória de cálculo')
+c1,c2=st.columns(2)
+obra=c1.text_input('Obra'); cliente=c2.text_input('Cliente'); projetista=c1.text_input('Projetista'); referencia=c2.text_input('Referência')
+inputs={'Painel EVOIN (mm)':model,'Vão (m)':L,'Apoio':support,'Secção GL24h (mm)':f'{b} × {h}','Afastamento (mm)':s,'Largura efetiva (mm)':be,'G adicional (kN/m²)':g,'Q (kN/m²)':q,'Kser (N/mm)':K,'Passo dos pregos (mm)':p,'kmod':km,'psi2':psi,'kdef madeira':kw,'kdef placa':kp,'Fluência ligação':kc,'Limite instantâneo L/':li,'Limite final L/':lf,'Resistência junta (kN/m)':rj or 'Desconhecida','Resistência prego (kN)':rn or 'Desconhecida','Vibrações': 'Ativadas' if include_vib else 'Não solicitadas'}
+if include_vib: inputs.update({'Frequência mínima (Hz)':vf,'Flexibilidade máxima (mm/kN)':vd,'Carga pontual (kN)':vp,'Fração dinâmica Q':vm,'Rigidez transversal informativa':vt})
+st.download_button('Descarregar memória de cálculo (PDF)',make_pdf(inputs,x,{'Obra':obra,'Cliente':cliente,'Projetista':projetista,'Referência':referencia},logo),'EVOIN_memoria_calculo.pdf','application/pdf')
