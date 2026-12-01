@@ -23,3 +23,11 @@ class TestSupports(unittest.TestCase):
         self.assertAlmostEqual(c['V']/a['V'],2)
         self.assertAlmostEqual(b['axial_diagram'][50],b['n']/2)
         self.assertAlmostEqual(c['axial_diagram'][0],-c['n'])
+
+class TestNails(unittest.TestCase):
+    def test_nail(self):
+        from engine import nail_properties
+        x=nail_properties(5,18,47,600,420,25,25,10000,.8)
+        self.assertGreater(x['K'],0)
+        self.assertGreater(x['Rd'],0)
+        self.assertAlmostEqual(x['Rd'],x['Rk']*.8/1.3)

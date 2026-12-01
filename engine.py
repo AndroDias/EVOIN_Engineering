@@ -24,3 +24,14 @@ def calculate(model,L,g,q,K=1500,p=200,be=500,kmod=.8,psi=.3,kw=.6,kp=.8,kc=1.6,
             if rn: checks['Prego']=nail/rn
         return dict(EI=ei/1e9,d=d,final=final,stress=stress,freq=freq,checks=checks,util=max(checks.values()))
     return dict(support=support,critical=["Meio vão","Ambos os encastramentos","Encastramento"][j],axial_diagram=[n*moment_ratio(i/100) for i in range(101)],A=result(base,base,base/(1+kw),False),B=result(es,eu,ef,True),mass=mass,M=M/1e6,V=V/1000,gs=gs,gu=gu,n=n,flow=flow,nail=nail,carbon=(500*vw+21.6)*44/24+73*vi,U=(1-b/500)/(.17+.036/.13+h/1000/.036)+(b/500)/(.17+.036/.13+h/1000/.13))
+
+def nail_properties(d, t1, t2, rho1, rho2, fh1, fh2, my, kmod, gamma=1.3):
+    """Exploratory single shear Johansen model, no rope effect; N, mm, MPa."""
+    if min(d,t1,t2,rho1,rho2,fh1,fh2,my,kmod,gamma)<=0: raise ValueError('Parâmetros positivos necessários')
+    beta=fh2/fh1
+    modes=[fh1*t1*d,fh2*t2*d,
+        fh1*t1*d/(1+beta)*(math.sqrt(beta+2*beta**2*(1+t2/t1+(t2/t1)**2)+beta**3*(t2/t1)**2)-beta*(1+t2/t1)),
+        1.05*fh1*t1*d/(2+beta)*(math.sqrt(2*beta*(1+beta)+4*beta*(2+beta)*my/(fh1*d*t1**2))-beta),
+        1.05*fh1*t2*d/(1+2*beta)*(math.sqrt(2*beta**2*(1+beta)+4*beta*(1+2*beta)*my/(fh1*d*t2**2))-beta),
+        1.15*math.sqrt(2*beta/(1+beta))*math.sqrt(2*my*fh1*d)]
+    return dict(K=(math.sqrt(rho1*rho2)**1.5*d**.8/30), Rk=min(modes)/1000,Rd=min(modes)*kmod/gamma/1000,mode=modes.index(min(modes))+1)

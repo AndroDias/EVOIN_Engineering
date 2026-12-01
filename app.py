@@ -2,7 +2,7 @@ import streamlit as st
 import hmac
 from pathlib import Path
 import pandas as pd
-from engine import calculate, MODELS, SUPPORTS
+from engine import calculate, MODELS, SUPPORTS, nail_properties
 st.set_page_config(page_title='EVOIN Engineering',layout='wide')
 st.markdown("""<style>
 .block-container {max-width: 1100px; padding-top: 2rem;}
@@ -21,7 +21,7 @@ if not st.session_state.get('authenticated'):
         else: st.error('Código incorreto')
     st.stop()
 st.title('EVOIN Designer Engineering')
-st.caption('INWOOD · V0.8 · Uso interno · Pré-dimensionamento não validado')
+st.caption('INWOOD · V0.9 · Uso interno · Pré-dimensionamento não validado')
 if st.button('Terminar sessão'): st.session_state.authenticated=False; st.rerun()
 st.warning('Carga uniforme; apoios idealizados. Verificações parciais; não constitui aprovação estrutural.')
 st.subheader('01 — Configuração e ações')
@@ -39,6 +39,34 @@ with st.container(border=True):
     st.markdown(f'<svg viewBox="0 0 320 155" style="width:100%;max-width:520px;display:block;margin:auto" xmlns="http://www.w3.org/2000/svg"><rect x="20" y="30" width="264" height="90" fill="#d9c9a5"/>{ribs}<rect x="20" y="20" width="264" height="10" fill="#e4c49a"/><rect x="20" y="120" width="264" height="10" fill="#e4c49a"/><text x="150" y="13" text-anchor="middle" fill="currentColor" font-size="10">Contraplacado 18 mm</text><text x="150" y="75" text-anchor="middle" fill="#463b29" font-size="11">GL24h {b} × {h} mm</text><text x="150" y="145" text-anchor="middle" fill="currentColor" font-size="10">Afastamento 500 mm · Espessura {model} mm</text></svg>',unsafe_allow_html=True)
 with st.expander('Parâmetros internos'):
     K=st.number_input('Kser por prego (N/mm)',1.,value=1500.); p=st.number_input('Espaçamento pregos (mm)',1.,value=200.); be=st.number_input('Largura efetiva (mm)',1.,500.,500.); km=st.number_input('kmod',.01,value=.8); psi=st.number_input('ψ₂',0.,1.,.3); kw=st.number_input('kdef madeira',0.,value=.6); kp=st.number_input('kdef placas',0.,value=.8); kc=st.number_input('Fluência ligação',0.,value=1.6); li=st.selectbox('Limite instantâneo L/',[200,300,400,500],index=1); lf=st.selectbox('Limite final L/',[150,200,250,300],index=2); rj=st.number_input('Resistência junta (kN/m); 0 = desconhecida',0.,value=0.); rn=st.number_input('Resistência prego (kN); 0 = desconhecida',0.,value=0.)
+with st.expander('Dimensionamento automático dos pregos — exploratório', expanded=True):
+    auto=st.checkbox('Utilizar cálculo automático de Kser e resistência')
+    st.caption('Modelo clássico de Johansen, corte simples, sem efeito de corda. Kser estimado para pregos sem pré-furação. Não validado segundo EN 1995-1-1:2025.')
+    c1,c2=st.columns(2)
+    with c1:
+        dia=st.number_input('Diâmetro eficaz (mm)',1.,value=5.)
+        length=st.number_input('Comprimento (mm)',19.,value=65.)
+        penetration=st.number_input('Penetração eficaz (mm)',1.,value=47.)
+        rho1=st.number_input('Massa volúmica média placa (kg/m³)',1.,value=600.)
+        rho2=st.number_input('Massa volúmica média madeira (kg/m³)',1.,value=420.)
+    with c2:
+        fh1=st.number_input('fh,k placa (MPa) — 0 = desconhecido',0.,value=0.)
+        fh2=st.number_input('fh,k madeira (MPa) — 0 = desconhecido',0.,value=0.)
+        my=st.number_input('My,Rk prego (Nmm) — 0 = desconhecido',0.,value=0.)
+        gm=st.number_input('γM ligação',1.,value=1.3)
+    st.caption('Densidades iniciais indicativas; confirmar propriedades e diâmetro eficaz na documentação do produto. Verificar penetração, espaçamentos, bordos, grupo e rotura frágil separadamente.')
+    if auto:
+        K=(rho1*rho2)**.75*dia**.8/30
+        st.metric('Kser estimado (N/mm)',f'{K:.1f}')
+        rn=0.
+        if penetration>length-18:
+            st.error('Penetração superior ao comprimento disponível.'); st.stop()
+        if min(fh1,fh2,my)>0:
+            nail=nail_properties(dia,18,penetration,rho1,rho2,fh1,fh2,my,km,gm)
+            rn=nail['Rd']
+            st.metric('Resistência de cálculo por prego (kN)',f'{rn:.3f}')
+            st.caption(f'Modo de Johansen condicionante: {nail["mode"]}')
+        else: st.warning('Resistência não determinada: introduzir fh,k e My,Rk documentados.')
 args=(g,q,K,p,be,km,psi,kw,kp,kc,li,lf,rj,rn); x=calculate(model,L,*args,support=support)
 if support==SUPPORTS[1]: st.warning("Modelo B bi-encastrado: comprimento efetivo L/2 adotado como aproximação exploratória, não validada pelo EC5. Não utilizar para aprovação estrutural.")
 if support!=SUPPORTS[0]: st.caption("Encastres ideais: rigidez e resistência das ligações de apoio por verificar.")
