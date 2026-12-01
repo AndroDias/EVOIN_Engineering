@@ -64,3 +64,24 @@ class TestReview(unittest.TestCase):
         x=calculate(276,5,.5,2)
         self.assertAlmostEqual(x['A']['checks']['Corte (estimativa)'],1.5*x['V']*1000/(100*240)/(2.75*.8/1.25))
 if __name__=='__main__': unittest.main()
+
+class TestCoeficientes(unittest.TestCase):
+    def test_classes(self):
+        from engine import coeficientes
+        c=coeficientes(3,'Curta duração',3,True)
+        self.assertEqual((c['kmod'],c['kw'],c['kp'],c['ksys']),(.8,2.,2.5,1.1))
+        with self.assertRaises(ValueError): coeficientes(3,'Permanente',2)
+    def test_ksys(self):
+        a=calculate(276,5,.5,2); b=calculate(276,5,.5,2,ksys=1.1)
+        self.assertAlmostEqual(a['A']['checks']['Flexão GL24h']/b['A']['checks']['Flexão GL24h'],1.1)
+        self.assertEqual(a['A']['d'],b['A']['d'])
+
+
+def test_combinacoes():
+    from engine import combinacoes, calculate
+    c=combinacoes(2,3,.7,.5,.3)
+    assert abs(c['ELU fundamental (6.10)']-7.2)<1e-9
+    assert c['ELS frequente']==3.5
+    assert c['ELS quase permanente']==2.9
+    x=calculate(276,5,.5,2,gamma_g=1.2,gamma_q=1.4)
+    assert abs(x['M']-x['combinacoes']['ELU fundamental (6.10)']*.5*25/8)<1e-9

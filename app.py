@@ -2,8 +2,8 @@ import streamlit as st
 import hmac
 from pathlib import Path
 import pandas as pd
-from engine import calculate, MODELS, SUPPORTS, nail_properties, vibration
-st.set_page_config(page_title='EVOIN Engineering',layout='wide')
+from engine import calculate, MODELS, SUPPORTS, nail_properties, vibration, coeficientes, DURACOES, CATEGORIAS
+st.set_page_config(page_title='EVOIN — Dimensionamento estrutural',layout='wide')
 st.markdown("""<style>
 .block-container {max-width: 1100px; padding-top: 2rem;}
 [data-testid="stMetric"] {border: 1px solid #a0a0a055; border-radius: 12px; padding: 14px;}
@@ -13,15 +13,15 @@ logo=Path(__file__).with_name('inwood_logo.png')
 if logo.exists(): st.image(str(logo),width=190)
 else: st.markdown('**INWOOD · SOLUÇÕES DE MADEIRA**')
 try: secret=st.secrets['ACCESS_CODE']
-except (KeyError,FileNotFoundError): st.error('Configurar ACCESS_CODE nos Secrets.'); st.stop()
+except (KeyError,FileNotFoundError): st.error('Configurar ACCESS_CODE nas configurações de segredos do Streamlit.'); st.stop()
 if not st.session_state.get('authenticated'):
     code=st.text_input('Código de acesso',type='password')
     if st.button('Entrar'):
         if hmac.compare_digest(code.encode(),str(secret).encode()): st.session_state.authenticated=True; st.rerun()
         else: st.error('Código incorreto')
     st.stop()
-st.title('EVOIN Designer Engineering')
-st.caption('INWOOD · V1.6 · Uso interno · Pré-dimensionamento não validado')
+st.title('EVOIN — Dimensionamento estrutural')
+st.caption('INWOOD · V1.9 · Uso interno · Pré-dimensionamento não validado')
 if st.button('Terminar sessão'): st.session_state.authenticated=False; st.rerun()
 st.warning('Carga uniforme; apoios idealizados. Verificações parciais; não constitui aprovação estrutural.')
 st.subheader('01 — Configuração e ações')
@@ -32,7 +32,11 @@ with st.container(border=True):
         L=st.number_input('Vão (m)',.1,20.,5.)
     with c2:
         g=st.number_input('Permanentes adicionais (kN/m²)',0.,value=.5)
-        q=st.number_input('Sobrecarga (kN/m²)',0.,value=2.)
+        modo=st.radio('Introdução da sobrecarga',['Por categoria (indicativo)','Manual'])
+        categoria=st.selectbox('Categoria de utilização',list(CATEGORIAS)) if modo!='Manual' else 'Manual'
+        valores=CATEGORIAS.get(categoria,(2.,.7,.5,.3))
+        q=st.number_input('Sobrecarga (kN/m²)',0.,value=valores[0],key='q_'+categoria)
+        st.caption('Valores indicativos EN 1990/1991 de primeira geração; confirmar categoria, Anexo Nacional e cargas concentradas.')
     support=st.selectbox('Condição de apoio',SUPPORTS)
     s=st.number_input('Afastamento entre eixos das vigas (mm)',150.,1200.,500.,step=25.,help='Largura tributária de cada viga. Valores diferentes de 500 mm são configurações exploratórias, não validadas.')
     if s!=500: st.warning('Afastamento fora da configuração de referência; verificar flexão local das placas, ligações e distribuição transversal.')
@@ -40,7 +44,20 @@ with st.container(border=True):
     ribs=''.join(f'<rect x="{x}" y="30" width="{120*b/s}" height="90" fill="#b58c5e" stroke="#896541"/>' for x in (20,140,260))
     st.markdown(f'<svg viewBox="0 0 320 155" style="width:100%;max-width:520px;display:block;margin:auto" xmlns="http://www.w3.org/2000/svg"><rect x="20" y="30" width="264" height="90" fill="#d9c9a5"/>{ribs}<rect x="20" y="20" width="264" height="10" fill="#e4c49a"/><rect x="20" y="120" width="264" height="10" fill="#e4c49a"/><text x="150" y="13" text-anchor="middle" fill="currentColor" font-size="10">Contraplacado 18 mm</text><text x="150" y="75" text-anchor="middle" fill="#463b29" font-size="11">GL24h {b} × {h} mm</text><text x="150" y="145" text-anchor="middle" fill="currentColor" font-size="10">Afastamento {s:.0f} mm · Espessura {model} mm</text></svg>',unsafe_allow_html=True)
 with st.expander('Parâmetros internos'):
-    K=st.number_input('Kser por prego (N/mm)',1.,value=1500.); p=st.number_input('Espaçamento pregos (mm)',1.,value=200.); be_ratio=st.number_input('Fração efetiva da largura tributária',.01,1.,1.,help='Largura efetiva = fração × afastamento; hipótese a validar.'); be=s*be_ratio; km=st.number_input('kmod',.01,value=.8); psi=st.number_input('ψ₂',0.,1.,.3); kw=st.number_input('kdef madeira',0.,value=.6); kp=st.number_input('kdef placas',0.,value=.8); kc=2*(kw*kp)**.5; st.caption(f'kdef ligação = {kc:.3f} (EC5 5.2)'); li=st.selectbox('Limite instantâneo L/',[200,300,400,500],index=1); lf=st.selectbox('Limite final L/',[150,200,250,300],index=2); rj=st.number_input('Resistência junta (kN/m); 0 = desconhecida',0.,value=0.); rn=st.number_input('Resistência prego (kN); 0 = desconhecida',0.,value=0.)
+    classe=st.selectbox('Classe de serviço',[1,2,3])
+    tipo_placa=st.selectbox('Classe técnica do contraplacado (EN 636)',[1,2,3],format_func=lambda v:f'EN 636-{v}S',index=1)
+    duracao=st.selectbox('Classe de duração da sobrecarga',DURACOES,index=2)
+    if q==0: duracao=DURACOES[0]
+    reparticao=st.checkbox('Confirmo pelo menos três vigas paralelas iguais e transferência de cargas entre vigas (8.5.3)',value=False)
+    try: c=coeficientes(classe,duracao,tipo_placa,reparticao)
+    except ValueError as e: st.error(str(e)); st.stop()
+    km,kw,kp,ksys=c['kmod'],c['kw'],c['kp'],c['ksys']; kc=2*(kw*kp)**.5
+    st.write(f'kmod = {km:.2f} | kdef madeira = {kw:.2f} | kdef placa = {kp:.2f} | kdef ligação = {kc:.3f} | ksys = {ksys:.2f}')
+    st.caption('Valores recomendados: tabelas 5.4, 5.5, 4.3 e 4.4; 8.5.3. Classe técnica e repartição de cargas a confirmar. Anexo Nacional não validado.')
+    st.write('γM madeira = 1,25 | γM contraplacado = 1,20 | γR pregos = 1,30')
+    K=st.number_input('Kser por prego (N/mm)',1.,value=1500.); p=st.number_input('Espaçamento dos pregos (mm)',1.,value=200.); be_ratio=st.number_input('Fração efetiva da largura tributária',.01,1.,1.); be=s*be_ratio
+    psi0=st.number_input('Coeficiente ψ₀',0.,1.,valores[1],key='p0_'+categoria); psi1=st.number_input('Coeficiente ψ₁',0.,psi0,min(psi0,valores[2]),key='p1_'+categoria); psi=st.number_input('Coeficiente ψ₂',0.,psi1,min(psi1,valores[3]),key='p2_'+categoria); gamma_g=st.number_input('γG desfavorável',1.,2.,1.35); gamma_q=st.number_input('γQ',1.,2.,1.5); li=st.selectbox('Limite instantâneo L/',[200,300,400,500],index=1); lf=st.selectbox('Limite final L/',[150,200,250,300],index=2); rj=st.number_input('Resistência de cálculo da junta (kN/m); 0 = desconhecida',0.,value=0.); rn=st.number_input('Resistência de cálculo do prego (kN); 0 = desconhecida',0.,value=0.)
+
 with st.expander('Dimensionamento automático dos pregos — exploratório', expanded=True):
     auto=st.checkbox('Utilizar cálculo automático de Kser e resistência')
     st.caption('Modelo clássico de Johansen, corte simples, sem efeito de corda. Kser conforme expressão da Tabela 11.12; resistência clássica ainda não validada segundo EN 1995-1-1:2025.')
@@ -55,7 +72,7 @@ with st.expander('Dimensionamento automático dos pregos — exploratório', exp
         fh1=st.number_input('fh,k placa (MPa) — 0 = desconhecido',0.,value=0.)
         fh2=st.number_input('fh,k madeira (MPa) — 0 = desconhecido',0.,value=0.)
         my=st.number_input('My,Rk prego (Nmm) — 0 = desconhecido',0.,value=0.)
-        gm=st.number_input('γM ligação',1.,value=1.3)
+        gm=c['gamma_r']; st.write(f'γR ligação = {gm:.2f}')
     st.caption('Densidades iniciais indicativas; confirmar propriedades e diâmetro eficaz na documentação do produto. Verificar penetração, espaçamentos, bordos, grupo e rotura frágil separadamente.')
     if auto:
         K=(rho1*rho2)**.75*dia**.8/30
@@ -69,7 +86,10 @@ with st.expander('Dimensionamento automático dos pregos — exploratório', exp
             st.metric('Resistência de cálculo por prego (kN)',f'{rn:.3f}')
             st.caption(f'Modo de Johansen condicionante: {nail["mode"]}')
         else: st.warning('Resistência não determinada: introduzir fh,k e My,Rk documentados.')
-args=(g,q,K,p,be,km,psi,kw,kp,kc,li,lf,rj,rn); x=calculate(model,L,*args,support=support,s=s)
+args=(g,q,K,p,be,km,psi,kw,kp,kc,li,lf,rj,rn); x=calculate(model,L,*args,support=support,s=s,ksys=ksys,gamma_gl=c['gamma_gl'],gamma_pw=c['gamma_pw'],gamma_g=gamma_g,gamma_q=gamma_q,psi0=psi0,psi1=psi1)
+st.subheader('Combinações de ações')
+st.dataframe([{'Combinação':k,'Carga superficial (kN/m²)':round(v,3),'Carga linear (kN/m)':round(v*s/1000,3)} for k,v in x['combinacoes'].items()],hide_index=True)
+st.caption('ELU: equação 6.10, uma ação variável desfavorável. ELS: característica para deformação instantânea; quase permanente para fluência. Combinação frequente informativa. Sem envolvente de múltiplas ações variáveis.')
 if support==SUPPORTS[1]: st.warning("Modelo B bi-encastrado: comprimento efetivo L/2 adotado como aproximação exploratória, não validada pelo EC5. Não utilizar para aprovação estrutural.")
 if support!=SUPPORTS[0]: st.caption("Encastres ideais: rigidez e resistência das ligações de apoio por verificar.")
 st.write(f'Massa: {x["mass"]:.2f} kg/m² · Momento ELU: {x["M"]:.2f} kNm · Corte ELU: {x["V"]:.2f} kN por faixa de {s:.0f} mm')
@@ -155,13 +175,22 @@ with tabs[2]:
         st.write(label)
         st.bar_chart(pd.DataFrame({'Modelo A':[x['A'][field]],'Modelo B':[x['B'][field]]}),horizontal=True)
     if include_vib: st.dataframe([{'Modelo':key,'Frequência dinâmica (Hz)':round(x[key]['vibration']['freq'],2),'Flexibilidade (mm/kN)':round(x[key]['vibration']['compliance'],3)} for key in ('A','B')],hide_index=True)
-st.header('03 — Térmica e carbono'); st.write(f'U estimado: {x["U"]:.3f} W/(m²·K) | CO₂ armazenado estimado: {x["carbon"]:.2f} kg/m²')
-st.download_button('Exportar resultados (JSON)',__import__('json').dumps({'painel':model,'vao':L,'afastamento_mm':s,'largura_efetiva_mm':be,'apoio':support,'G_adicional':g,'Q':q,'resultados':x,'inclui_vibracoes':include_vib,'estado':'preliminar'},indent=2),'evoin_resultados.json','application/json')
+st.header('03 — Diagramas estruturais')
+dg=x['diagramas']
+for titulo,series in [('Momento fletor ELU (kNm)',{'Momento':dg['M']}),('Esforço transverso ELU (kN)',{'Transverso':dg['V']}),('Deformação instantânea (mm)',{'Modelo A':dg['dA'],'Modelo B':dg['dB']}),('Deformação final (mm)',{'Modelo A':dg['fA'],'Modelo B':dg['fB']}),('Fluxo de corte — interface inferior (kN/m)',{'Modelo B':dg['fluxo']})]:
+    st.write(titulo); st.line_chart(pd.DataFrame({'Posição (m)':dg['x'],**series}),x='Posição (m)')
+st.caption('Momento sagente positivo; flecha positiva para baixo. Fluxo na interface superior de sinal oposto.')
+from report import grafico_secao
+st.write('Tensões normais na secção crítica — ELU inicial (MPa)')
+st.image(grafico_secao(dg['secao']),use_container_width=True)
+st.caption('Tração positiva; eixo vertical orientado para baixo. Tensões iniciais, não a envolvente de fluência.')
+st.header('04 — Térmica e carbono'); st.write(f'U estimado: {x["U"]:.3f} W/(m²·K) | CO₂ armazenado estimado: {x["carbon"]:.2f} kg/m²')
+st.download_button('Exportar resultados (JSON)',__import__('json').dumps({'painel':model,'vao':L,'afastamento_mm':s,'largura_efetiva_mm':be,'apoio':support,'G_adicional':g,'Q':q,'coeficientes':c,'classe_servico':classe,'duracao':duracao,'resultados':x,'inclui_vibracoes':include_vib,'estado':'preliminar'},indent=2),'evoin_resultados.json','application/json')
 
 from report import make_pdf
-st.header('04 — Memória de cálculo')
+st.header('05 — Memória de cálculo')
 c1,c2=st.columns(2)
 obra=c1.text_input('Obra'); cliente=c2.text_input('Cliente'); projetista=c1.text_input('Projetista'); referencia=c2.text_input('Referência')
-inputs={'Painel EVOIN (mm)':model,'Vão (m)':L,'Apoio':support,'Secção GL24h (mm)':f'{b} × {h}','Afastamento (mm)':s,'Largura efetiva (mm)':be,'G adicional (kN/m²)':g,'Q (kN/m²)':q,'Kser (N/mm)':K,'Passo dos pregos (mm)':p,'kmod':km,'psi2':psi,'kdef madeira':kw,'kdef placa':kp,'Fluência ligação':kc,'Limite instantâneo L/':li,'Limite final L/':lf,'Resistência junta (kN/m)':rj or 'Desconhecida','Resistência prego (kN)':rn or 'Desconhecida','Vibrações': 'Ativadas' if include_vib else 'Não solicitadas'}
+inputs={'Painel EVOIN (mm)':model,'Vão (m)':L,'Apoio':support,'Secção GL24h (mm)':f'{b} × {h}','Afastamento (mm)':s,'Largura efetiva (mm)':be,'G adicional (kN/m²)':g,'Q (kN/m²)':q,'Kser (N/mm)':K,'Passo dos pregos (mm)':p,'kmod':km,'Categoria':categoria,'ψ₀':psi0,'ψ₁':psi1,'ψ₂':psi,'γG':gamma_g,'γQ':gamma_q,'Classe de serviço':classe,'Classe técnica do contraplacado':f'EN 636-{tipo_placa}S','Duração da ação':duracao,'ksys':ksys,'γM madeira':c['gamma_gl'],'γM contraplacado':c['gamma_pw'],'γR pregos':c['gamma_r'],'kdef madeira':kw,'kdef placa':kp,'Fluência ligação':kc,'Limite instantâneo L/':li,'Limite final L/':lf,'Resistência junta (kN/m)':rj or 'Desconhecida','Resistência prego (kN)':rn or 'Desconhecida','Vibrações': 'Ativadas' if include_vib else 'Não solicitadas'}
 if include_vib: inputs.update({'Frequência mínima (Hz)':vf,'Flexibilidade máxima (mm/kN)':vd,'Carga pontual (kN)':vp,'Fração dinâmica Q':vm,'Rigidez transversal informativa':vt})
 st.download_button('Descarregar memória de cálculo (PDF)',make_pdf(inputs,x,{'Obra':obra,'Cliente':cliente,'Projetista':projetista,'Referência':referencia},logo),'EVOIN_memoria_calculo.pdf','application/pdf')
