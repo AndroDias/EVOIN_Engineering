@@ -2,7 +2,7 @@ import streamlit as st
 import hmac
 from pathlib import Path
 import pandas as pd
-from engine import calculate, MODELS, SUPPORTS, nail_properties, vibration
+from engine import calculate, MODELS, SUPPORTS, nail_properties, vibration, optimize
 st.set_page_config(page_title='EVOIN Engineering',layout='wide')
 st.markdown("""<style>
 .block-container {max-width: 1100px; padding-top: 2rem;}
@@ -21,7 +21,7 @@ if not st.session_state.get('authenticated'):
         else: st.error('Código incorreto')
     st.stop()
 st.title('EVOIN Designer Engineering')
-st.caption('INWOOD · V1.0 · Uso interno · Pré-dimensionamento não validado')
+st.caption('INWOOD · V1.2 · Uso interno · Pré-dimensionamento não validado')
 if st.button('Terminar sessão'): st.session_state.authenticated=False; st.rerun()
 st.warning('Carga uniforme; apoios idealizados. Verificações parciais; não constitui aprovação estrutural.')
 st.subheader('01 — Configuração e ações')
@@ -34,11 +34,13 @@ with st.container(border=True):
         g=st.number_input('Permanentes adicionais (kN/m²)',0.,value=.5)
         q=st.number_input('Sobrecarga (kN/m²)',0.,value=2.)
     support=st.selectbox('Condição de apoio',SUPPORTS)
+    s=st.number_input('Afastamento entre eixos das vigas (mm)',150.,1200.,500.,step=25.,help='Largura tributária de cada viga. Valores diferentes de 500 mm são configurações exploratórias, não validadas.')
+    if s!=500: st.warning('Afastamento fora da configuração de referência; verificar flexão local das placas, ligações e distribuição transversal.')
     h=model-36; b=80 if model==196 else 100
-    ribs=''.join(f'<rect x="{x}" y="30" width="{120*b/500}" height="90" fill="#b58c5e" stroke="#896541"/>' for x in (20,140,260))
-    st.markdown(f'<svg viewBox="0 0 320 155" style="width:100%;max-width:520px;display:block;margin:auto" xmlns="http://www.w3.org/2000/svg"><rect x="20" y="30" width="264" height="90" fill="#d9c9a5"/>{ribs}<rect x="20" y="20" width="264" height="10" fill="#e4c49a"/><rect x="20" y="120" width="264" height="10" fill="#e4c49a"/><text x="150" y="13" text-anchor="middle" fill="currentColor" font-size="10">Contraplacado 18 mm</text><text x="150" y="75" text-anchor="middle" fill="#463b29" font-size="11">GL24h {b} × {h} mm</text><text x="150" y="145" text-anchor="middle" fill="currentColor" font-size="10">Afastamento 500 mm · Espessura {model} mm</text></svg>',unsafe_allow_html=True)
+    ribs=''.join(f'<rect x="{x}" y="30" width="{120*b/s}" height="90" fill="#b58c5e" stroke="#896541"/>' for x in (20,140,260))
+    st.markdown(f'<svg viewBox="0 0 320 155" style="width:100%;max-width:520px;display:block;margin:auto" xmlns="http://www.w3.org/2000/svg"><rect x="20" y="30" width="264" height="90" fill="#d9c9a5"/>{ribs}<rect x="20" y="20" width="264" height="10" fill="#e4c49a"/><rect x="20" y="120" width="264" height="10" fill="#e4c49a"/><text x="150" y="13" text-anchor="middle" fill="currentColor" font-size="10">Contraplacado 18 mm</text><text x="150" y="75" text-anchor="middle" fill="#463b29" font-size="11">GL24h {b} × {h} mm</text><text x="150" y="145" text-anchor="middle" fill="currentColor" font-size="10">Afastamento {s:.0f} mm · Espessura {model} mm</text></svg>',unsafe_allow_html=True)
 with st.expander('Parâmetros internos'):
-    K=st.number_input('Kser por prego (N/mm)',1.,value=1500.); p=st.number_input('Espaçamento pregos (mm)',1.,value=200.); be=st.number_input('Largura efetiva (mm)',1.,500.,500.); km=st.number_input('kmod',.01,value=.8); psi=st.number_input('ψ₂',0.,1.,.3); kw=st.number_input('kdef madeira',0.,value=.6); kp=st.number_input('kdef placas',0.,value=.8); kc=st.number_input('Fluência ligação',0.,value=1.6); li=st.selectbox('Limite instantâneo L/',[200,300,400,500],index=1); lf=st.selectbox('Limite final L/',[150,200,250,300],index=2); rj=st.number_input('Resistência junta (kN/m); 0 = desconhecida',0.,value=0.); rn=st.number_input('Resistência prego (kN); 0 = desconhecida',0.,value=0.)
+    K=st.number_input('Kser por prego (N/mm)',1.,value=1500.); p=st.number_input('Espaçamento pregos (mm)',1.,value=200.); be_ratio=st.number_input('Fração efetiva da largura tributária',.01,1.,1.,help='Largura efetiva = fração × afastamento; hipótese a validar.'); be=s*be_ratio; km=st.number_input('kmod',.01,value=.8); psi=st.number_input('ψ₂',0.,1.,.3); kw=st.number_input('kdef madeira',0.,value=.6); kp=st.number_input('kdef placas',0.,value=.8); kc=st.number_input('Fluência ligação',0.,value=1.6); li=st.selectbox('Limite instantâneo L/',[200,300,400,500],index=1); lf=st.selectbox('Limite final L/',[150,200,250,300],index=2); rj=st.number_input('Resistência junta (kN/m); 0 = desconhecida',0.,value=0.); rn=st.number_input('Resistência prego (kN); 0 = desconhecida',0.,value=0.)
 with st.expander('Dimensionamento automático dos pregos — exploratório', expanded=True):
     auto=st.checkbox('Utilizar cálculo automático de Kser e resistência')
     st.caption('Modelo clássico de Johansen, corte simples, sem efeito de corda. Kser estimado para pregos sem pré-furação. Não validado segundo EN 1995-1-1:2025.')
@@ -67,10 +69,10 @@ with st.expander('Dimensionamento automático dos pregos — exploratório', exp
             st.metric('Resistência de cálculo por prego (kN)',f'{rn:.3f}')
             st.caption(f'Modo de Johansen condicionante: {nail["mode"]}')
         else: st.warning('Resistência não determinada: introduzir fh,k e My,Rk documentados.')
-args=(g,q,K,p,be,km,psi,kw,kp,kc,li,lf,rj,rn); x=calculate(model,L,*args,support=support)
+args=(g,q,K,p,be,km,psi,kw,kp,kc,li,lf,rj,rn); x=calculate(model,L,*args,support=support,s=s)
 if support==SUPPORTS[1]: st.warning("Modelo B bi-encastrado: comprimento efetivo L/2 adotado como aproximação exploratória, não validada pelo EC5. Não utilizar para aprovação estrutural.")
 if support!=SUPPORTS[0]: st.caption("Encastres ideais: rigidez e resistência das ligações de apoio por verificar.")
-st.write(f'Massa: {x["mass"]:.2f} kg/m² · Momento ELU: {x["M"]:.2f} kNm · Corte ELU: {x["V"]:.2f} kN por faixa de 500 mm')
+st.write(f'Massa: {x["mass"]:.2f} kg/m² · Momento ELU: {x["M"]:.2f} kNm · Corte ELU: {x["V"]:.2f} kN por faixa de {s:.0f} mm')
 with st.expander('Parâmetros de vibrações — pavimentos', expanded=True):
     st.caption('Triagem de conforto por faixa longitudinal. Limites editáveis indicativos, não normativos. Sem distribuição transversal da carga pontual.')
     c1,c2=st.columns(2)
@@ -83,7 +85,7 @@ with st.expander('Parâmetros de vibrações — pavimentos', expanded=True):
         vt=st.number_input('Rigidez transversal documentada (kNm²/m); 0 = desconhecida',0.,value=0.)
     st.caption('Rigidez transversal apenas informativa; resposta dinâmica 2D, aceleração, amortecimento e impulso não verificados.')
 def vib(z, mass):
-    return vibration(z['EI'],L,support,mass+(g+vm*q)*1000/9.81,force=vp,fmin=vf,dmax=vd,transverse=vt)
+    return vibration(z['EI'],L,support,mass+(g+vm*q)*1000/9.81,width=s/1000,force=vp,fmin=vf,dmax=vd,transverse=vt)
 for key in ('A','B'): x[key]['vibration']=vib(x[key],x['mass'])
 st.subheader('02 — Análises estruturais independentes')
 tabs=st.tabs(['Modelo A · Sem continuidade','Modelo B · Com continuidade','Comparação'])
@@ -142,6 +144,26 @@ with tabs[2]:
         st.write(label)
         st.bar_chart(pd.DataFrame({'Modelo A':[x['A'][field]],'Modelo B':[x['B'][field]]}),horizontal=True)
     st.dataframe([{'Modelo':key,'Frequência dinâmica (Hz)':round(x[key]['vibration']['freq'],2),'Flexibilidade (mm/kN)':round(x[key]['vibration']['compliance'],3)} for key in ('A','B')],hide_index=True)
-st.header('Comparação do catálogo'); st.dataframe([{'EVOIN':m,'A — utilização parcial':f'{z["A"]["util"]:.1%}','B — utilização parcial':f'{z["B"]["util"]:.1%}', 'A — vibrações (triagem)': 'Satisfaz' if vib(z['A'],z['mass'])['screening_ok'] else 'Excede', 'B — vibrações (triagem)': 'Satisfaz' if vib(z['B'],z['mass'])['screening_ok'] else 'Excede'} for m in MODELS for z in [calculate(m,L,*args,support=support)]],hide_index=True)
+st.header('03 — Otimização automática do catálogo')
+include_vib=st.checkbox('Incluir triagem indicativa de vibrações (pavimentos)',value=True)
+st.caption('Objetivo: menor espessura que satisfaça todas as verificações calculadas. Capacidades desconhecidas não são consideradas satisfeitas. Nenhuma seleção constitui aprovação estrutural.')
+rows=optimize(L,g,q,support=support,s=s,include_vibration=include_vib,fmin=vf,dmax=vd,force=vp,mass_fraction=vm,transverse=vt,K=K,p=p,be=be,kmod=km,psi=psi,kw=kw,kp=kp,kc=kc,li=li,lf=lf,rj=rj,rn=rn)
+for key in ('A','B'):
+    with st.container(border=True):
+        st.subheader(f'Modelo {key} — Seleção preliminar')
+        subset=[r for r in rows if r['key']==key]
+        best=next((r for r in subset if r['eligible']),None)
+        if best:
+            st.metric('Menor espessura candidata',f'EVOIN {best["model"]}')
+            st.write(f'Critério condicionante: {best["governing"]} · {best["util"]:.1%}')
+            st.warning('Verificações pendentes: '+ '; '.join(best['pending']))
+        else: st.error('Nenhum painel satisfaz todos os critérios calculados.')
+        st.dataframe([{'EVOIN':r['model'],'Utilização':f'{r["util"]:.1%}','Condicionante':r['governing'],'Resultado':'Candidato preliminar' if r['eligible'] else 'Excede limite'} for r in subset],hide_index=True)
+        st.bar_chart(pd.DataFrame({'Painel':[str(r['model']) for r in subset],'Utilização (%)':[100*r['util'] for r in subset]}),x='Painel',y='Utilização (%)')
+a=next((r for r in rows if r['key']=='A' and r['eligible']),None)
+best_b=next((r for r in rows if r['key']=='B' and r['eligible']),None)
+if a and best_b:
+    st.metric('Diferença de espessura A − B (mm)',a['model']-best_b['model'])
+    st.metric('Diferença de massa A − B (kg/m²)',f'{a["mass"]-best_b["mass"]:.2f}')
 st.header('Térmica e carbono'); st.write(f'U estimado: {x["U"]:.3f} W/(m²·K) | CO₂ armazenado estimado: {x["carbon"]:.2f} kg/m²')
-st.download_button('Exportar resultados (JSON)',__import__('json').dumps({'painel':model,'vao':L,'apoio':support,'G_adicional':g,'Q':q,'resultados':x,'estado':'preliminar'},indent=2),'evoin_resultados.json','application/json')
+st.download_button('Exportar resultados (JSON)',__import__('json').dumps({'painel':model,'vao':L,'afastamento_mm':s,'largura_efetiva_mm':be,'apoio':support,'G_adicional':g,'Q':q,'resultados':x,'otimizacao':rows,'inclui_vibracoes':include_vib,'estado':'preliminar'},indent=2),'evoin_resultados.json','application/json')
