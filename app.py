@@ -2,7 +2,7 @@ import streamlit as st
 import hmac
 from pathlib import Path
 import pandas as pd
-from engine import calculate, MODELS, SUPPORTS, nail_properties
+from engine import calculate, MODELS, SUPPORTS, nail_properties, vibration
 st.set_page_config(page_title='EVOIN Engineering',layout='wide')
 st.markdown("""<style>
 .block-container {max-width: 1100px; padding-top: 2rem;}
@@ -21,7 +21,7 @@ if not st.session_state.get('authenticated'):
         else: st.error('Código incorreto')
     st.stop()
 st.title('EVOIN Designer Engineering')
-st.caption('INWOOD · V0.9 · Uso interno · Pré-dimensionamento não validado')
+st.caption('INWOOD · V1.0 · Uso interno · Pré-dimensionamento não validado')
 if st.button('Terminar sessão'): st.session_state.authenticated=False; st.rerun()
 st.warning('Carga uniforme; apoios idealizados. Verificações parciais; não constitui aprovação estrutural.')
 st.subheader('01 — Configuração e ações')
@@ -71,6 +71,20 @@ args=(g,q,K,p,be,km,psi,kw,kp,kc,li,lf,rj,rn); x=calculate(model,L,*args,support
 if support==SUPPORTS[1]: st.warning("Modelo B bi-encastrado: comprimento efetivo L/2 adotado como aproximação exploratória, não validada pelo EC5. Não utilizar para aprovação estrutural.")
 if support!=SUPPORTS[0]: st.caption("Encastres ideais: rigidez e resistência das ligações de apoio por verificar.")
 st.write(f'Massa: {x["mass"]:.2f} kg/m² · Momento ELU: {x["M"]:.2f} kNm · Corte ELU: {x["V"]:.2f} kN por faixa de 500 mm')
+with st.expander('Parâmetros de vibrações — pavimentos', expanded=True):
+    st.caption('Triagem de conforto por faixa longitudinal. Limites editáveis indicativos, não normativos. Sem distribuição transversal da carga pontual.')
+    c1,c2=st.columns(2)
+    with c1:
+        vf=st.number_input('Frequência mínima indicativa (Hz)',.1,value=8.)
+        vd=st.number_input('Flexibilidade máxima indicativa (mm/kN)',.01,value=1.5)
+        vp=st.number_input('Carga pontual (kN)',.01,value=1.)
+    with c2:
+        vm=st.number_input('Fração da sobrecarga na massa dinâmica',0.,1.,0.)
+        vt=st.number_input('Rigidez transversal documentada (kNm²/m); 0 = desconhecida',0.,value=0.)
+    st.caption('Rigidez transversal apenas informativa; resposta dinâmica 2D, aceleração, amortecimento e impulso não verificados.')
+def vib(z, mass):
+    return vibration(z['EI'],L,support,mass+(g+vm*q)*1000/9.81,force=vp,fmin=vf,dmax=vd,transverse=vt)
+for key in ('A','B'): x[key]['vibration']=vib(x[key],x['mass'])
 st.subheader('02 — Análises estruturais independentes')
 tabs=st.tabs(['Modelo A · Sem continuidade','Modelo B · Com continuidade','Comparação'])
 for tab,key,title,color in [(tabs[0],'A','Sem continuidade axial entre placas','#526779'),(tabs[1],'B','Com continuidade axial entre placas','#285D49')]:
@@ -94,7 +108,20 @@ for tab,key,title,color in [(tabs[0],'A','Sem continuidade axial entre placas','
             c1.metric('Instantânea (mm)',f'{z["d"]:.2f}'); c2.metric('Final (mm)',f'{z["final"]:.2f}')
             for name,u in z['checks'].items():
                 if 'Deformação' in name: st.write(f'{name}: {u:.1%}'); st.progress(min(1.,u))
-            st.metric('Frequência estimada (Hz)',f'{z["freq"]:.2f}')
+        with st.container(border=True):
+            st.subheader('Vibrações — triagem indicativa')
+            v=z['vibration']; c1,c2=st.columns(2)
+            c1.metric('Frequência fundamental (Hz)',f'{v["freq"]:.2f}')
+            c2.metric('Flexibilidade pontual (mm/kN)',f'{v["compliance"]:.3f}')
+            st.write(f'Deformação sob {vp:.2f} kN: {v["point_deflection"]:.3f} mm · {v["position"]}')
+            st.write(f'Rigidez longitudinal por metro: {v["longitudinal"]:.2f} kNm²/m')
+            for name,ratio in [('Frequência mínima',v['frequency_ratio']),('Flexibilidade máxima',v['compliance_ratio'])]:
+                st.write(f'{name}: {ratio:.1%}'); st.progress(min(1.,ratio))
+            if v['screening_ok']: st.info('Critérios indicativos satisfeitos; conforto não validado.')
+            else: st.warning('Critério indicativo excedido.')
+            if vt: st.caption(f'Rigidez transversal informada: {vt:.2f} kNm²/m (não utilizada no modelo 1D).')
+            else: st.caption('Rigidez transversal desconhecida.')
+
         if key=='B':
             with st.container(border=True):
                 st.subheader('Juntas e interfaces')
@@ -111,9 +138,10 @@ for tab,key,title,color in [(tabs[0],'A','Sem continuidade axial entre placas','
         else: st.info('Sem exigência de continuidade axial no modelo global; restantes funções das ligações por verificar.')
 with tabs[2]:
     st.metric('Ganho de rigidez',f'{(x["B"]["EI"]/x["A"]["EI"]-1)*100:.1f}%')
-    for field,label in [('EI','Rigidez (kNm²)'),('d','Deformação instantânea (mm)'),('final','Deformação final (mm)'),('stress','Tensão madeira (MPa)'),('freq','Frequência (Hz)')]:
+    for field,label in [('EI','Rigidez (kNm²)'),('d','Deformação instantânea (mm)'),('final','Deformação final (mm)'),('stress','Tensão madeira (MPa)'),('freq','Frequência (Hz) — massa permanente')]:
         st.write(label)
         st.bar_chart(pd.DataFrame({'Modelo A':[x['A'][field]],'Modelo B':[x['B'][field]]}),horizontal=True)
-st.header('Comparação do catálogo'); st.dataframe([{'EVOIN':m,'A — utilização parcial':f'{z["A"]["util"]:.1%}','B — utilização parcial':f'{z["B"]["util"]:.1%}'} for m in MODELS for z in [calculate(m,L,*args,support=support)]],hide_index=True)
+    st.dataframe([{'Modelo':key,'Frequência dinâmica (Hz)':round(x[key]['vibration']['freq'],2),'Flexibilidade (mm/kN)':round(x[key]['vibration']['compliance'],3)} for key in ('A','B')],hide_index=True)
+st.header('Comparação do catálogo'); st.dataframe([{'EVOIN':m,'A — utilização parcial':f'{z["A"]["util"]:.1%}','B — utilização parcial':f'{z["B"]["util"]:.1%}', 'A — vibrações (triagem)': 'Satisfaz' if vib(z['A'],z['mass'])['screening_ok'] else 'Excede', 'B — vibrações (triagem)': 'Satisfaz' if vib(z['B'],z['mass'])['screening_ok'] else 'Excede'} for m in MODELS for z in [calculate(m,L,*args,support=support)]],hide_index=True)
 st.header('Térmica e carbono'); st.write(f'U estimado: {x["U"]:.3f} W/(m²·K) | CO₂ armazenado estimado: {x["carbon"]:.2f} kg/m²')
 st.download_button('Exportar resultados (JSON)',__import__('json').dumps({'painel':model,'vao':L,'apoio':support,'G_adicional':g,'Q':q,'resultados':x,'estado':'preliminar'},indent=2),'evoin_resultados.json','application/json')

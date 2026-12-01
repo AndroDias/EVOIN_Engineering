@@ -35,3 +35,15 @@ def nail_properties(d, t1, t2, rho1, rho2, fh1, fh2, my, kmod, gamma=1.3):
         1.05*fh1*t2*d/(1+2*beta)*(math.sqrt(2*beta**2*(1+beta)+4*beta*(1+2*beta)*my/(fh1*d*t2**2))-beta),
         1.15*math.sqrt(2*beta/(1+beta))*math.sqrt(2*my*fh1*d)]
     return dict(K=(math.sqrt(rho1*rho2)**1.5*d**.8/30), Rk=min(modes)/1000,Rd=min(modes)*kmod/gamma/1000,mode=modes.index(min(modes))+1)
+
+
+def vibration(ei, span, support, mass_area, width=.5, force=1., fmin=8., dmax=1.5, transverse=0.):
+    """Indicative Euler-Bernoulli strip screening, not an EC5 comfort verification.
+    EI in kNm², span/width in m, mass in kg/m², force in kN.
+    transverse is user-supplied plate rigidity in kNm²/m, informational only.
+    """
+    if min(ei,span,mass_area,width,force,fmin,dmax)<=0 or transverse<0: raise ValueError('Parâmetros de vibração inválidos')
+    j=SUPPORTS.index(support)
+    f=[math.pi**2,4.730040744**2,1.875104069**2][j]/(2*math.pi)*math.sqrt(ei*1000/(mass_area*width))/span**2
+    d=1000*force*span**3/([48,192,3][j]*ei)
+    return dict(freq=f,point_deflection=d,compliance=d/force,frequency_ratio=fmin/f,compliance_ratio=d/force/dmax,longitudinal=ei/.5,transverse=transverse,screening_ok=f>=fmin and d/force<=dmax,position=['Meio vão','Meio vão','Extremidade livre'][j])

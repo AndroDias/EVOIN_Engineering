@@ -10,7 +10,6 @@ class TestEngine(unittest.TestCase):
         self.assertAlmostEqual(x['mass'],55.2); self.assertAlmostEqual(x['A']['EI'],1324.8)
     def test_weak_connection(self):
         self.assertLess(calculate(276,5,.5,2,K=.001)['n'],.001)
-if __name__=='__main__': unittest.main()
 
 class TestSupports(unittest.TestCase):
     def test_supports(self):
@@ -31,3 +30,19 @@ class TestNails(unittest.TestCase):
         self.assertGreater(x['K'],0)
         self.assertGreater(x['Rd'],0)
         self.assertAlmostEqual(x['Rd'],x['Rk']*.8/1.3)
+
+class TestVibration(unittest.TestCase):
+    def test_point_load(self):
+        from engine import vibration, SUPPORTS
+        a,b,c=[vibration(1000,5,s,100) for s in SUPPORTS]
+        self.assertAlmostEqual(a['point_deflection'],1000*125/(48*1000))
+        self.assertAlmostEqual(b['point_deflection']/a['point_deflection'],.25)
+        self.assertAlmostEqual(c['point_deflection']/a['point_deflection'],16)
+        self.assertGreater(b['freq'],a['freq']); self.assertLess(c['freq'],a['freq'])
+    def test_mass_and_force(self):
+        from engine import vibration, SUPPORTS
+        a=vibration(1000,5,SUPPORTS[0],100)
+        b=vibration(1000,5,SUPPORTS[0],400,force=2)
+        self.assertAlmostEqual(a['freq']/b['freq'],2)
+        self.assertAlmostEqual(a['compliance'],b['compliance'])
+if __name__=='__main__': unittest.main()
