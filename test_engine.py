@@ -105,3 +105,18 @@ def test_stress_signs():
         assert sign*z['madeira_B'][1]<0
         assert sign*z['placa_inf'][0]>0
         assert sign*z['placa_sup'][1]<0
+
+
+def test_fourier_convergence():
+    from validar import referencia
+    a,_=referencia(termos=51); b,_=referencia(termos=101)
+    assert abs(a-b)<1e-5
+
+def test_fourier_comparison():
+    from validar import referencia
+    for m in (196,276,396):
+        for L in (3,5,8):
+            for s in (400,600):
+                for K in (500,1500,5000):
+                    d=calculate(m,L,.5,2,K=K,s=s)['B']['d']; r,_=referencia(m,L,K=K,s=s)
+                    assert abs(d/r-1)<.03

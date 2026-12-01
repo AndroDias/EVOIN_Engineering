@@ -5,13 +5,23 @@ import pandas as pd
 from engine import calculate, MODELS, SUPPORTS, nail_properties, vibration, coeficientes, DURACOES, CATEGORIAS
 st.set_page_config(page_title='EVOIN — Dimensionamento estrutural',layout='wide')
 st.markdown("""<style>
-.block-container {max-width: 1100px; padding-top: 2rem;}
-[data-testid="stMetric"] {border: 1px solid #a0a0a055; border-radius: 12px; padding: 14px;}
-[data-testid="stNumberInput"] input {border-left: 3px solid #438568;}
+.block-container {max-width: 1240px; padding-top: 2rem;}
+[data-testid="stMetric"] {border: 1px solid #99999955; border-radius: 14px; padding: 18px; border-top: 3px solid #E87916;}
+[data-testid="stMetricValue"] {font-weight: 650;}
+[data-testid="stNumberInput"] input {border-left: 3px solid #E87916;}
+[data-testid="stVerticalBlockBorderWrapper"] {border-radius: 14px;}
+[data-testid="stHeading"] h2 {border-bottom: 1px solid #99999955; padding-bottom: .45rem;}
+.stButton button, .stDownloadButton button {border-radius: 9px;}
+.evoin-hero {background: linear-gradient(115deg,#242424,#414141);color:#fff;padding:26px 30px;border-radius:16px;margin:12px 0 20px;}
+.evoin-hero h1 {color:#fff;font-size:2rem;margin:0;padding:0;}
+.evoin-hero p {color:#fff1e3;margin:8px 0 0;}
+.evoin-hero small {color:#ffd1a3;letter-spacing:2px;}
 </style>""", unsafe_allow_html=True)
 logo=Path(__file__).with_name('inwood_logo.png')
 if logo.exists(): st.image(str(logo),width=190)
-else: st.markdown('**INWOOD · SOLUÇÕES DE MADEIRA**')
+else:
+    st.image('https://inwood.pt/wp-content/uploads/new-icon-inwood.png',width=65)
+    st.markdown('**INWOOD · SOLUÇÕES DE MADEIRA**')
 try: secret=st.secrets['ACCESS_CODE']
 except (KeyError,FileNotFoundError): st.error('Configurar ACCESS_CODE nas configurações de segredos do Streamlit.'); st.stop()
 if not st.session_state.get('authenticated'):
@@ -20,11 +30,21 @@ if not st.session_state.get('authenticated'):
         if hmac.compare_digest(code.encode(),str(secret).encode()): st.session_state.authenticated=True; st.rerun()
         else: st.error('Código incorreto')
     st.stop()
-st.title('EVOIN — Dimensionamento estrutural')
-st.caption('INWOOD · V2.0 · Uso interno · Pré-dimensionamento não validado')
+st.markdown('<div class="evoin-hero"><small>INWOOD / ENGENHARIA</small><h1>EVOIN | Dimensionamento estrutural</h1><p>Painéis estruturais de madeira · Análise e verificação</p></div>',unsafe_allow_html=True)
+st.caption('INWOOD · V2.3 · Uso interno · Pré-dimensionamento não validado')
+st.caption("Modelo B: comparação analítica independente em ELS instantâneo para apoios simples; validação experimental pendente.")
+with st.sidebar:
+    st.image(str(logo) if logo.exists() else 'https://inwood.pt/wp-content/uploads/new-icon-inwood.png',width=70)
+    st.markdown('### EVOIN | Engenharia')
+    st.caption('01 · Configuração e ações\n\n02 · Análises estruturais\n\n03 · Diagramas\n\n04 · Térmica e carbono\n\n05 · Memória de cálculo')
+    st.markdown('[Site institucional](https://inwood.pt/)')
+    with st.expander('Construção em madeira — INWOOD'):
+        st.image('https://inwood.pt/wp-content/uploads/about-inwood-img-3.png',caption='Fotografia institucional INWOOD')
 if st.button('Terminar sessão'): st.session_state.authenticated=False; st.rerun()
 st.warning('Carga uniforme; apoios idealizados. Verificações parciais; não constitui aprovação estrutural.')
 st.subheader('01 — Configuração e ações')
+from visual import painel, apoio
+st.image(painel(),caption='Esquema axonométrico ilustrativo do painel EVOIN',use_container_width=True)
 with st.container(border=True):
     c1,c2=st.columns(2)
     with c1:
@@ -38,6 +58,7 @@ with st.container(border=True):
         q=st.number_input('Sobrecarga (kN/m²)',0.,value=valores[0],key='q_'+categoria)
         st.caption('Valores indicativos EN 1990/1991 de primeira geração; confirmar categoria, Anexo Nacional e cargas concentradas.')
     support=st.selectbox('Condição de apoio',SUPPORTS)
+    st.image(apoio(SUPPORTS.index(support)),use_container_width=True)
     s=st.number_input('Afastamento entre eixos das vigas (mm)',150.,1200.,500.,step=25.,help='Largura tributária de cada viga. Valores diferentes de 500 mm são configurações exploratórias, não validadas.')
     if s!=500: st.warning('Afastamento fora da configuração de referência; verificar flexão local das placas, ligações e distribuição transversal.')
     h=model-36; b=80 if model==196 else 100
@@ -119,7 +140,7 @@ for key in ('A','B'):
 st.caption('Verificações locais do contraplacado fora do âmbito desta ferramenta.')
 st.subheader('02 — Análises estruturais independentes')
 tabs=st.tabs(['Modelo A · Sem continuidade','Modelo B · Com continuidade','Comparação'])
-for tab,key,title,color in [(tabs[0],'A','Sem continuidade axial entre placas','#526779'),(tabs[1],'B','Com continuidade axial entre placas','#285D49')]:
+for tab,key,title,color in [(tabs[0],'A','Sem continuidade axial entre placas','#526779'),(tabs[1],'B','Com continuidade axial entre placas','#C65308')]:
     with tab:
         st.markdown(f'<div style="background:{color};color:white;padding:16px;border-radius:12px;font-weight:700">MODELO {key} — {title}</div>',unsafe_allow_html=True)
         z=x[key]

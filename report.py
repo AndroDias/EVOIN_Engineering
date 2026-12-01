@@ -7,13 +7,15 @@ from reportlab.lib.pagesizes import A4
 
 def make_pdf(inputs,x,meta,logo=None):
     buf=BytesIO(); styles=getSampleStyleSheet(); story=[]
+    styles["Heading2"].textColor=colors.HexColor("#C65308")
+    styles["Title"].textColor=colors.HexColor("#242424")
     def para(t,style='BodyText'): story.append(Paragraph(escape(str(t)),styles[style]))
     def table(rows):
         data=[[Paragraph(escape(str(v)),styles['BodyText']) for v in row] for row in rows]
         tb=Table(data,colWidths=[270,225],repeatRows=1); tb.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#dce9e1')),('VALIGN',(0,0),(-1,-1),'TOP'),('LINEBELOW',(0,0),(-1,-1),.3,colors.lightgrey),('BOTTOMPADDING',(0,0),(-1,-1),6)])); story.append(tb); story.append(Spacer(1,10))
     if logo and logo.exists():
         im=Image(str(logo)); im._restrictSize(150,50); story.append(im)
-    para('INWOOD | EVOIN — Dimensionamento estrutural V2.0','Heading2'); para('Memória de cálculo preliminar','Title'); para('Uso interno — não constitui aprovação estrutural. Validação normativa pendente.')
+    para('INWOOD | EVOIN — Dimensionamento estrutural V2.3','Heading2'); para('Memória de cálculo preliminar','Title'); para('Uso interno — não constitui aprovação estrutural. Validação normativa pendente.')
     table([('Identificação','Dados')]+list(meta.items())); para('01 — Dados de cálculo','Heading2'); table([('Parâmetro','Valor')]+list(inputs.items()))
     para('02 — Hipóteses e propriedades','Heading2'); para('GL24h: E = 11500 MPa; fm,k = 24 MPa. Contraplacado 18 mm por face: E axial = 7886 MPa, E flexão = 8615 MPa; propriedades provisórias. Modelo A: colaboração longitudinal desprezada. Modelo B: interação parcial e continuidade axial assumida. Carga uniforme e apoios ideais.')
     para('Carga linear ELU = (γG G + γQ Q) × largura tributária. G inclui peso próprio. M = qL² × coeficiente de apoio; V = qL × coeficiente de apoio. Rigidez composta pelo método gama (B.84–B.85); corte composto B.93; kv segundo 8.30 (kvar=1 assumido); fluência da ligação segundo 5.2; envolvente ELU inicial/final segundo 4.4.2(3); deformação elástica proporcional a qL⁴/EI.')
