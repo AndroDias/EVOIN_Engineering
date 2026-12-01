@@ -21,7 +21,7 @@ if not st.session_state.get('authenticated'):
         else: st.error('Código incorreto')
     st.stop()
 st.title('EVOIN Designer Engineering')
-st.caption('INWOOD · V1.5 · Uso interno · Pré-dimensionamento não validado')
+st.caption('INWOOD · V1.6 · Uso interno · Pré-dimensionamento não validado')
 if st.button('Terminar sessão'): st.session_state.authenticated=False; st.rerun()
 st.warning('Carga uniforme; apoios idealizados. Verificações parciais; não constitui aprovação estrutural.')
 st.subheader('01 — Configuração e ações')
@@ -40,10 +40,10 @@ with st.container(border=True):
     ribs=''.join(f'<rect x="{x}" y="30" width="{120*b/s}" height="90" fill="#b58c5e" stroke="#896541"/>' for x in (20,140,260))
     st.markdown(f'<svg viewBox="0 0 320 155" style="width:100%;max-width:520px;display:block;margin:auto" xmlns="http://www.w3.org/2000/svg"><rect x="20" y="30" width="264" height="90" fill="#d9c9a5"/>{ribs}<rect x="20" y="20" width="264" height="10" fill="#e4c49a"/><rect x="20" y="120" width="264" height="10" fill="#e4c49a"/><text x="150" y="13" text-anchor="middle" fill="currentColor" font-size="10">Contraplacado 18 mm</text><text x="150" y="75" text-anchor="middle" fill="#463b29" font-size="11">GL24h {b} × {h} mm</text><text x="150" y="145" text-anchor="middle" fill="currentColor" font-size="10">Afastamento {s:.0f} mm · Espessura {model} mm</text></svg>',unsafe_allow_html=True)
 with st.expander('Parâmetros internos'):
-    K=st.number_input('Kser por prego (N/mm)',1.,value=1500.); p=st.number_input('Espaçamento pregos (mm)',1.,value=200.); be_ratio=st.number_input('Fração efetiva da largura tributária',.01,1.,1.,help='Largura efetiva = fração × afastamento; hipótese a validar.'); be=s*be_ratio; km=st.number_input('kmod',.01,value=.8); psi=st.number_input('ψ₂',0.,1.,.3); kw=st.number_input('kdef madeira',0.,value=.6); kp=st.number_input('kdef placas',0.,value=.8); kc=st.number_input('Fluência ligação',0.,value=1.6); li=st.selectbox('Limite instantâneo L/',[200,300,400,500],index=1); lf=st.selectbox('Limite final L/',[150,200,250,300],index=2); rj=st.number_input('Resistência junta (kN/m); 0 = desconhecida',0.,value=0.); rn=st.number_input('Resistência prego (kN); 0 = desconhecida',0.,value=0.)
+    K=st.number_input('Kser por prego (N/mm)',1.,value=1500.); p=st.number_input('Espaçamento pregos (mm)',1.,value=200.); be_ratio=st.number_input('Fração efetiva da largura tributária',.01,1.,1.,help='Largura efetiva = fração × afastamento; hipótese a validar.'); be=s*be_ratio; km=st.number_input('kmod',.01,value=.8); psi=st.number_input('ψ₂',0.,1.,.3); kw=st.number_input('kdef madeira',0.,value=.6); kp=st.number_input('kdef placas',0.,value=.8); kc=2*(kw*kp)**.5; st.caption(f'kdef ligação = {kc:.3f} (EC5 5.2)'); li=st.selectbox('Limite instantâneo L/',[200,300,400,500],index=1); lf=st.selectbox('Limite final L/',[150,200,250,300],index=2); rj=st.number_input('Resistência junta (kN/m); 0 = desconhecida',0.,value=0.); rn=st.number_input('Resistência prego (kN); 0 = desconhecida',0.,value=0.)
 with st.expander('Dimensionamento automático dos pregos — exploratório', expanded=True):
     auto=st.checkbox('Utilizar cálculo automático de Kser e resistência')
-    st.caption('Modelo clássico de Johansen, corte simples, sem efeito de corda. Kser estimado para pregos sem pré-furação. Não validado segundo EN 1995-1-1:2025.')
+    st.caption('Modelo clássico de Johansen, corte simples, sem efeito de corda. Kser conforme expressão da Tabela 11.12; resistência clássica ainda não validada segundo EN 1995-1-1:2025.')
     c1,c2=st.columns(2)
     with c1:
         dia=st.number_input('Diâmetro eficaz (mm)',1.,value=5.)
@@ -140,14 +140,14 @@ for tab,key,title,color in [(tabs[0],'A','Sem continuidade axial entre placas','
                 st.subheader('Juntas e interfaces')
                 st.write(f'γ ELS: {x["gs"]:.4f} | γ ELU: {x["gu"]:.4f}')
                 st.metric('Resistência axial máxima da junta — por face (kN/m)',f'{x["n"]:.2f}')
-                st.caption(f'Secção crítica: {x["critical"]}. Dimensionamento automático para o máximo momento ELU.')
+                st.caption(f'Secção crítica: {x["critical"]}. Envolvente inicial/final para o máximo momento ELU.')
                 xx=[L*i/100 for i in range(101)]; yy=x['axial_diagram']
                 st.line_chart(pd.DataFrame({'Posição (m)':xx,'Face inferior':yy,'Face superior':[-v for v in yy]}),x='Posição (m)',y=['Face inferior','Face superior'])
                 st.caption('Esforço axial por face (kN/m); tração positiva.')
                 st.metric('Fluxo de corte máximo junto ao apoio crítico (kN/m por interface)',f'{x["flow"]:.2f}')
                 st.metric('Força de corte máxima por prego junto ao apoio crítico (kN)',f'{x["nail"]:.3f}')
                 if not rj or not rn: st.warning('Capacidade de juntas ou pregos por determinar.')
-                st.caption('Corte da secção composta e estabilidade ainda não verificados.')
+                st.caption('Corte composto estimado por B.93; estabilidade e condições de aplicação por verificar.')
         else: st.info('Sem exigência de continuidade axial no modelo global; restantes funções das ligações por verificar.')
 with tabs[2]:
     st.metric('Ganho de rigidez',f'{(x["B"]["EI"]/x["A"]["EI"]-1)*100:.1f}%')

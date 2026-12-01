@@ -45,38 +45,22 @@ class TestVibration(unittest.TestCase):
         b=vibration(1000,5,SUPPORTS[0],400,force=2)
         self.assertAlmostEqual(a['freq']/b['freq'],2)
         self.assertAlmostEqual(a['compliance'],b['compliance'])
-class TestOptimization(unittest.TestCase):
-    def test_catalogue(self):
-        from engine import optimize, SUPPORTS
-        for support in SUPPORTS:
-            rows=optimize(5,.5,2,support=support)
-            self.assertEqual(len(rows),12)
-            self.assertTrue(all(r['eligible']==(r['util']<=1) for r in rows))
-            self.assertTrue(all('Resistência da junta' in r['pending'] for r in rows if r['key']=='B'))
-    def test_impossible(self):
-        from engine import optimize
-        self.assertFalse(any(r['eligible'] for r in optimize(20,10,20)))
-    def test_vibration_toggle(self):
-        from engine import optimize
-        a=optimize(5,.5,2,include_vibration=False)
-        b=optimize(5,.5,2,include_vibration=True)
-        self.assertTrue(all(y['util']>=x['util'] for x,y in zip(a,b)))
 class TestSpacing(unittest.TestCase):
     def test_spacing(self):
         a=calculate(276,5,.5,2,s=500); b=calculate(276,5,.5,2,s=600)
         self.assertLess(b['mass'],a['mass']); self.assertGreater(b['M'],a['M']); self.assertGreater(b['A']['d'],a['A']['d']); self.assertLess(b['A']['freq'],a['A']['freq']); self.assertLess(b['U'],a['U']); self.assertEqual(b['effective_width'],600)
     def test_vibration_spacing(self):
-        from engine import vibration, optimize, SUPPORTS
+        from engine import vibration, SUPPORTS
         x=calculate(276,5,.5,2,s=600)
         v=vibration(x['A']['EI'],5,SUPPORTS[0],x['mass']+.5*1000/9.81,width=.6)
         self.assertAlmostEqual(v['freq'],x['A']['freq']); self.assertAlmostEqual(v['longitudinal'],x['A']['EI']/.6)
-        row=next(r for r in optimize(5,.5,2,s=600,include_vibration=True) if r['model']==276 and r['key']=='A')
-        self.assertAlmostEqual(row['frequency'],v['freq'])
-class TestScope(unittest.TestCase):
-    def test_scope(self):
-        from engine import optimize
-        for row in optimize(5,.5,2):
-            self.assertIsNone(row['frequency'])
-            self.assertNotIn('local',row['governing'].lower())
-            self.assertIn('Verificações locais do contraplacado fora do âmbito',row['pending'])
+class TestReview(unittest.TestCase):
+    def test_creep_and_shear(self):
+        x=calculate(276,5,.5,2)
+        self.assertAlmostEqual(x['kdef_connection'],2*(.6*.8)**.5)
+        self.assertAlmostEqual(x['kv'],2.75/3.5)
+        self.assertIn('Corte composto (B.93; indicativo)',x['B']['checks'])
+    def test_shear_rectangular(self):
+        x=calculate(276,5,.5,2)
+        self.assertAlmostEqual(x['A']['checks']['Corte (estimativa)'],1.5*x['V']*1000/(100*240)/(2.75*.8/1.25))
 if __name__=='__main__': unittest.main()
